@@ -1,0 +1,552 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Supervision réseau ESMT</title>
+<meta name="claude:search" content="Maquette 3D interactive d'une infrastructure de supervision réseau d'entreprise : routeur, pare-feu, switchs, VLAN, serveur de supervision et serveur IA. On tourne autour de la scène, on clique sur les équipements et on suit les flux animés par protocole (SNMP, NetFlow, Syslog, Beats). Un scénario simule la surchauffe d'un switch cœur détectée par l'IA. Style sombre type salle de contrôle réseau.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: plein écran, scène 3D à gauche, panneau d'étude à droite (feuille basse sur mobile). Look salle de contrôle, volontairement sombre. */
+:root{
+  color-scheme:dark;
+  --bg:#0a111f; --panel:#101a2e; --panel2:#15223b; --line:#233453; --fg:#e6edf8; --muted:#8fa1c0;
+  --accent:#38bdf8; --art:#f5c542; --ok:#4ade80; --warn:#fb923c; --crit:#f87171;
+  --f-head:'Space Grotesk',system-ui,sans-serif; --f-body:'Inter',system-ui,sans-serif; --f-mono:'JetBrains Mono',ui-monospace,monospace;
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 var(--f-body);overflow:hidden;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0;margin:0}
+#app{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) 380px}
+#stage{position:relative;min-width:0;min-height:0;overflow:hidden}
+#stage canvas{display:block;width:100%;height:100%;outline:none}
+#labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.lbl{position:absolute;left:0;top:0;transform:translate(-50%,-100%);white-space:nowrap;font:600 11px var(--f-body);padding:2px 7px;border-radius:4px;background:rgba(10,17,31,.82);border:1px solid var(--line);color:var(--fg)}
+.lbl.sel{border-color:var(--accent);color:var(--accent)}
+.lbl.zone{font:600 10px var(--f-mono);letter-spacing:.06em;text-transform:uppercase;background:transparent;border:0;padding:0;transform:translate(-50%,-50%)}
+.lbl.zone.off{display:none}
+.hud{position:absolute;left:12px;top:12px;right:12px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;pointer-events:none}
+.hud>*{pointer-events:auto}
+.brand{font:700 15px var(--f-head);letter-spacing:.01em;padding:8px 12px;background:rgba(16,26,46,.88);border:1px solid var(--line);border-radius:6px}
+.brand small{display:block;font:400 11px var(--f-body);color:var(--muted)}
+.bar{display:flex;gap:6px;flex-wrap:wrap}
+button{font:500 12px var(--f-body);color:var(--fg);background:rgba(16,26,46,.88);border:1px solid var(--line);border-radius:5px;padding:6px 10px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--accent);color:#04121c;border-color:var(--accent)}
+.hint{position:absolute;left:12px;bottom:10px;font-size:11px;color:var(--muted);background:rgba(10,17,31,.7);padding:3px 8px;border-radius:4px;pointer-events:none}
+#alertbanner{position:absolute;left:50%;top:64px;transform:translateX(-50%);max-width:min(560px,calc(100% - 24px));padding:8px 14px;border-radius:6px;font:600 13px var(--f-body);display:none;text-align:center}
+#alertbanner.warn{display:block;background:rgba(251,146,60,.16);border:1px solid var(--warn);color:var(--warn)}
+#alertbanner.crit{display:block;background:rgba(248,113,113,.18);border:1px solid var(--crit);color:var(--crit)}
+aside{min-width:0;min-height:0;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:12px 6px;color:var(--muted);font-weight:600;border-bottom:2px solid transparent}
+.tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+.pane{flex:1;min-height:0;overflow:auto;padding:16px;display:none}
+.pane.on{display:block}
+h1,h2,h3{font-family:var(--f-head);margin:0;text-wrap:balance}
+h2{font-size:19px;line-height:1.2}
+h3{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:18px 0 8px;font-weight:600}
+p{margin:6px 0}
+.tag{display:inline-block;font:600 10px var(--f-mono);letter-spacing:.05em;text-transform:uppercase;padding:2px 6px;border-radius:3px;border:1px solid var(--line);color:var(--muted);margin-right:4px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:13px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;font-family:var(--f-mono);font-size:12px;overflow-wrap:anywhere}
+.chip{display:inline-block;font:500 11px var(--f-mono);padding:2px 7px;border-radius:3px;background:rgba(245,197,66,.14);border:1px solid rgba(245,197,66,.5);color:var(--art);margin:0 4px 4px 0}
+.chip.env{background:rgba(56,130,246,.16);border-color:rgba(96,165,250,.6);color:#93c5fd}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;vertical-align:baseline}
+.flowrow{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+.flowrow:first-child{border-top:0}
+.flowrow .dot{margin-top:5px;flex:none}
+.flowrow small{display:block;color:var(--muted);font-size:12px}
+ol.steps{margin:8px 0;padding-left:20px} ol.steps li{margin:6px 0}
+.proto{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.proto:first-of-type{border-top:0}
+.proto b{font-weight:600;font-size:13px}.proto small{display:block;color:var(--muted);font-size:12px}
+.sw{width:36px;height:20px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);position:relative;padding:0}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--muted);transition:transform .15s}
+.sw[aria-pressed="true"]{background:var(--accent);border-color:var(--accent)}
+.sw[aria-pressed="true"]::after{transform:translateX(16px);background:#04121c}
+.sim-top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:8px 10px}
+.stat span{display:block;font-size:11px;color:var(--muted)}
+.stat b{font:600 20px var(--f-mono);font-variant-numeric:tabular-nums}
+.meter{position:relative;height:10px;border-radius:5px;background:var(--panel2);border:1px solid var(--line);margin:6px 0 2px}
+.meter i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:var(--ok);width:10%}
+.meter u{position:absolute;top:-3px;bottom:-3px;width:1px;background:var(--muted)}
+.mlab{position:relative;height:14px;font:10px var(--f-mono);color:var(--muted)}
+.mlab span{position:absolute;transform:translateX(-50%)}
+canvas#chart{width:100%;height:190px;display:block;background:var(--panel2);border:1px solid var(--line);border-radius:6px}
+#log{list-style:none;margin:10px 0 0;padding:0;font-size:12.5px}
+#log li{padding:6px 0 6px 10px;border-left:2px solid var(--line);margin-bottom:4px;color:var(--fg)}
+#log li b{font-family:var(--f-mono);font-weight:600;margin-right:6px}
+#log li.warn{border-color:var(--warn)} #log li.crit{border-color:var(--crit)} #log li.ok{border-color:var(--ok)}
+.primary{background:var(--accent);color:#04121c;border-color:var(--accent);font-weight:600;padding:9px 14px;font-size:13px}
+.note{font-size:12px;color:var(--muted)}
+@media (max-width:860px){
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 46%}
+  aside{border-left:0;border-top:1px solid var(--line)}
+  .brand small{display:none}
+  .hint{display:none}
+  #alertbanner{top:104px}
+}
+@media (prefers-reduced-motion:reduce){.sw::after{transition:none}}
+</style>
+
+<div id="app">
+  <div id="stage">
+    <div id="labels"></div>
+    <div class="hud">
+      <div class="brand">Supervision réseau ESMT<small>Maquette 3D · LTI3 / ASR</small></div>
+      <div class="bar" id="views" role="group" aria-label="Points de vue">
+        <button data-view="all">Vue d'ensemble</button>
+        <button data-view="edge">Périmètre</button>
+        <button data-view="core">Cœur</button>
+        <button data-view="sup">Supervision</button>
+      </div>
+      <div class="bar" role="group" aria-label="Calques">
+        <button id="t-zones" aria-pressed="true">VLAN</button>
+        <button id="t-art" aria-pressed="true">Artefacts</button>
+        <button id="t-lbl" aria-pressed="true">Étiquettes</button>
+        <button id="t-pause" aria-pressed="false">Pause</button>
+      </div>
+    </div>
+    <div id="alertbanner" role="status"></div>
+    <div class="hint">Glisser : tourner · Molette : zoom · Clic : détail d'un équipement</div>
+  </div>
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-info" aria-selected="true" data-pane="p-info">Infrastructure</button>
+      <button role="tab" id="tab-flux" aria-selected="false" data-pane="p-flux">Flux</button>
+      <button role="tab" id="tab-sim" aria-selected="false" data-pane="p-sim">Simulation</button>
+    </div>
+    <section class="pane on" id="p-info"></section>
+    <section class="pane" id="p-flux"></section>
+    <section class="pane" id="p-sim">
+      <h2>Surchauffe du switch cœur</h2>
+      <p class="note">Rejoue le scénario du rapport (§ 8.2) : la température dérive, l'IA détecte l'anomalie, prévient les administrateurs, puis la limite de 75 °C aurait été franchie à 09:25.</p>
+      <p><button class="primary" id="simbtn">Lancer la simulation</button></p>
+      <div class="sim-top">
+        <div class="stat"><span>Heure</span><b id="s-clock">08:00</b></div>
+        <div class="stat"><span>Température</span><b id="s-temp">37,0 °C</b></div>
+        <div class="stat"><span>Score IA</span><b id="s-score">0,15</b></div>
+      </div>
+      <div class="meter" aria-hidden="true"><i id="s-bar"></i><u style="left:60%"></u><u style="left:80%"></u></div>
+      <div class="mlab"><span style="left:0">0</span><span style="left:60%">0,6 avertissement</span><span style="left:92%">0,8 critique</span></div>
+      <canvas id="chart" width="640" height="380" aria-label="Courbe de température du switch cœur"></canvas>
+      <ul id="log"></ul>
+    </section>
+  </aside>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+'use strict';
+/* ============ DONNÉES (rapport + diagramme de déploiement) ============ */
+const PROTO={
+  snmp:{n:'SNMPv3',port:'UDP 161 / traps 162',c:0x22d3ee,r:2.2,d:'Le serveur de supervision interroge routeur, pare-feu et switchs (polling). Les équipements envoient aussi des traps vers le port 162.'},
+  netflow:{n:'NetFlow / IPFIX',port:'UDP 2055',c:0xc084fc,r:2.0,d:'Statistiques de flux exportées vers la supervision. Non chiffré, donc confiné aux VLAN d\'administration et de supervision.'},
+  syslog:{n:'Syslog sur TLS',port:'TCP 6514',c:0xfb923c,r:2.4,d:'Journaux du pare-feu (export_syslog) reçus par rsyslog.'},
+  beats:{n:'Beats sur TLS',port:'TCP 5044',c:0x4ade80,r:1.9,d:'Journaux des serveurs (filebeat) et des postes (nxlog) envoyés à Logstash.'},
+  telegraf:{n:'Telegraf HTTPS',port:'TCP 8186',c:0xa3e635,r:1.7,d:'Métriques système des serveurs et des postes (telegraf_agent) vers le collecteur Telegraf.'},
+  rest:{n:'API REST HTTPS',port:'TCP 8086 / 9200',c:0x60a5fa,r:2.6,d:'Collecteurs vers InfluxDB (8086) et Elasticsearch (9200). Le moteur IA lit les séries et réécrit ses scores par la même voie.'},
+  alert:{n:'Alertes',port:'SMTP/TLS 587 · webhook 443',c:0xf472b6,r:3.2,d:'Le moteur IA publie ses alertes prédictives dans Grafana (HTTPS 443). Grafana prévient les administrateurs par e-mail ou webhook.'},
+  admin:{n:'Administration',port:'HTTPS 443 · SSH 22',c:0xf87171,r:3.4,d:'Les postes admin consultent Grafana en HTTPS (2FA) et administrent les équipements en SSH.'},
+  user:{n:'Trafic utilisateurs',port:'Web, applications',c:0x94a3b8,r:1.6,d:'Trafic métier : postes vers applications et Internet, visiteurs vers Internet, public vers le serveur web de la DMZ.'}
+};
+const hex=c=>'#'+c.toString(16).padStart(6,'0');
+
+const ZONES=[
+ {id:'z10',name:'DMZ · VLAN 10',sub:'172.16.10.0/24',c:0xe0903a,x:11,z:-7,w:6,d:5,t:'Zone démilitarisée rattachée directement au pare-feu. Elle héberge le serveur web et la messagerie, les seuls services joignables depuis Internet.'},
+ {id:'z50',name:'Wi-Fi invités · VLAN 50',sub:'Internet uniquement',c:0xf472b6,x:-13,z:-7,w:6,d:5,t:'8 bornes pour les visiteurs. Le pare-feu autorise la sortie vers Internet et rien vers le réseau interne.'},
+ {id:'z20',name:'Serveurs · VLAN 20',sub:'10.0.20.0/24',c:0x3b82f6,x:11.5,z:5.5,w:7,d:9,t:'Switch serveurs 10 GbE et deux serveurs applicatifs.'},
+ {id:'z40',name:'Utilisateurs · VLAN 40',sub:'10.0.40.0/23',c:0x22c55e,x:-12.5,z:5.5,w:8,d:9,t:'6 switchs d\'accès 48 ports, 150 postes clients et le Wi-Fi interne. Authentification 802.1X sur les ports d\'accès.'},
+ {id:'z30',name:'Supervision · VLAN 30',sub:'10.0.30.0/24',c:0x8b5cf6,x:3,z:10,w:10,d:6,t:'Serveur de supervision (Docker) et serveur IA (Python 3.12).'},
+ {id:'z99',name:'Administration · VLAN 99',sub:'accès d\'administration',c:0xf87171,x:-6,z:13,w:5,d:4,t:'Deux postes d\'administration, accès par navigateur à Grafana et SSH vers les équipements.'}
+];
+
+const NODES=[
+ {id:'internet',name:'Internet',type:'cloud',x:0,z:-16,h:1.7,tag:'réseau public',desc:'Point de départ et d\'arrivée du trafic de l\'entreprise. Tout passe par le routeur de bordure.',facts:[]},
+ {id:'rb',name:'Routeur de bordure',type:'router',x:0,z:-12,h:0.9,tag:'«device»',art:['agent_snmp'],desc:'Un seul routeur relie l\'entreprise à Internet. Il répond au polling SNMPv3 et exporte ses statistiques de flux.',facts:[['Quantité','1'],['Liaison','Internet ↔ pare-feu']]},
+ {id:'fw1',name:'Pare-feu pfSense A',type:'fw',x:-2.2,z:-8,h:1.4,tag:'«device» · HA',art:['agent_snmp','export_syslog'],desc:'Première des deux machines pfSense en haute disponibilité. Politique « tout ce qui n\'est pas listé est refusé » : il sépare Internet, la DMZ, le Wi-Fi invités et le réseau interne, et fournit DNS, DHCP et NTP.',facts:[['Quantité','2 (haute disponibilité)'],['Politique','deny by default'],['Journaux','Syslog TLS 6514']]},
+ {id:'fw2',name:'Pare-feu pfSense B',type:'fw',x:2.2,z:-8,h:1.4,tag:'«device» · HA',art:['agent_snmp','export_syslog'],desc:'Seconde machine du cluster pfSense. Elle reprend la main si la première tombe.',facts:[['Quantité','2 (haute disponibilité)'],['Politique','deny by default']]},
+ {id:'core1',name:'Switch cœur 1',type:'core',x:-2.2,z:-3.2,h:0.9,tag:'«device» · niveau 3',art:['agent_snmp'],desc:'Routage entre VLAN, trunks 802.1Q et agrégation LACP. C\'est l\'équipement dont la température est surveillée dans la simulation (limite 75 °C).',facts:[['Quantité','2 switchs cœur'],['Liens','802.1Q · LACP'],['Surveillé','température, CPU, trafic']]},
+ {id:'core2',name:'Switch cœur 2',type:'core',x:2.2,z:-3.2,h:0.9,tag:'«device» · niveau 3',art:['agent_snmp'],desc:'Deuxième switch cœur. Il relie aussi le serveur IA.',facts:[['Quantité','2 switchs cœur'],['Liens','802.1Q · LACP']]},
+ {id:'web',name:'Serveur web + messagerie',type:'server2',x:11,z:-7,h:2.2,tag:'«device» · DMZ',vlan:'VLAN 10',net:'172.16.10.0/24',art:['telegraf_agent','filebeat'],desc:'Seul serveur exposé à Internet. Branché directement sur le pare-feu.',facts:[['VLAN','10 · 172.16.10.0/24'],['Envoie','métriques et journaux']]},
+ {id:'guest',name:'8 bornes Wi-Fi invités',type:'ap',x:-13,z:-7,h:1.2,tag:'«device»',vlan:'VLAN 50',art:[],desc:'Accès Internet uniquement pour les visiteurs, isolés du réseau interne.',facts:[['VLAN','50'],['Quantité','8 bornes'],['Accès','Internet seulement']]},
+ {id:'swacc',name:'6 switchs d\'accès',type:'access',x:-11,z:3,h:1.5,tag:'«device» · 48 ports',vlan:'VLAN 40',art:['agent_snmp'],desc:'Raccordent les postes. Chaque port exige une authentification 802.1X.',facts:[['Quantité','6 × 48 ports'],['Sécurité','802.1X']]},
+ {id:'clients',name:'150 postes clients',type:'clients',x:-12.5,z:7.4,h:1.0,tag:'«device»',vlan:'VLAN 40',net:'10.0.40.0/23',art:['telegraf_agent','nxlog'],desc:'Postes des utilisateurs. Ils remontent leurs métriques (Telegraf) et leurs journaux Windows (nxlog).',facts:[['Quantité','150'],['VLAN','40 · 10.0.40.0/23']]},
+ {id:'swsrv',name:'Switch serveurs 10 GbE',type:'swsrv',x:11,z:3,h:0.9,tag:'«device»',vlan:'VLAN 20',art:['agent_snmp'],desc:'Relie les serveurs applicatifs au cœur en 10 gigabits.',facts:[['VLAN','20 · 10.0.20.0/24'],['Débit','10 GbE']]},
+ {id:'app',name:'2 serveurs applicatifs',type:'server2',x:11.5,z:7.4,h:2.2,tag:'«device»',vlan:'VLAN 20',net:'10.0.20.0/24',art:['telegraf_agent','filebeat'],desc:'Hébergent les applications de l\'entreprise. Mesures et journaux sont envoyés à la supervision.',facts:[['Quantité','2'],['VLAN','20 · 10.0.20.0/24']]},
+ {id:'sup',name:'Serveur de supervision',type:'server',x:0,z:10,h:2.6,tag:'«device» · Docker',vlan:'VLAN 30',net:'10.0.30.0/24',art:['telegraf_collector.conf','rsyslog.conf','logstash_pipeline.conf','metrics_tsdb · InfluxDB','logs_index · Elasticsearch','grafana_dashboards.json'],env:'Docker Engine',desc:'Reçoit toutes les mesures et tous les journaux. Telegraf, rsyslog et Logstash collectent ; InfluxDB garde les séries de métriques, Elasticsearch indexe les journaux ; Grafana affiche tableaux de bord et alertes. Journaux conservés 90 jours, sauvegarde quotidienne avec copie hors site.',facts:[['VLAN','30 · 10.0.30.0/24'],['Exécution','Docker Engine'],['Limite connue','point unique de défaillance']]},
+ {id:'ia',name:'Serveur IA',type:'server',x:6,z:10,h:2.6,tag:'«device» · Python 3.12',vlan:'VLAN 30',net:'10.0.30.0/24',art:['anomaly_detector.py','failure_predictor.py','modeles_ml.onnx','assistant_llm.py','mistral_7b.gguf'],env:'Python 3.12',desc:'Toutes les 5 minutes : collecte, préparation (moyenne 1 h, tendance, heure, jour), score d\'anomalie de 0 à 1 (Isolation Forest) et prévision à 24 h (LSTM). Moins de 0,6 normal ; de 0,6 à 0,8 avertissement par e-mail ; 0,8 et plus alerte critique immédiate. Réentraînement chaque semaine avec le retour des administrateurs. Un assistant LLM local (Mistral 7B via Ollama) répond aux questions.',facts:[['Cibles','rappel > 90 % · faux positifs < 5 % · anticipation > 48 h'],['Droits','accès limité aux bases']]},
+ {id:'admin',name:'2 postes admin',type:'admin',x:-6,z:13,h:1.4,tag:'«device» · navigateur',vlan:'VLAN 99',art:[],desc:'Postes des administrateurs. Ils ouvrent Grafana en HTTPS avec double authentification et se connectent en SSH aux équipements.',facts:[['VLAN','99'],['Accès','HTTPS 443 · SSH 22'],['Protection','2FA Grafana et VPN']]}
+];
+const N={};NODES.forEach(n=>N[n.id]=n);
+
+const CABLES=[['internet','rb'],['rb','fw1'],['rb','fw2'],['fw1','fw2'],['fw1','core1'],['fw2','core2'],['fw1','core2'],['fw2','core1'],['core1','core2'],
+ ['fw1','web'],['fw1','guest'],['core1','swacc'],['core2','swacc'],['swacc','clients'],['core1','swsrv'],['core2','swsrv'],['swsrv','app'],
+ ['core1','sup'],['core2','sup'],['core2','ia'],['core1','admin']];
+
+const FLOWS=[
+ {p:'snmp',path:['sup','core1','swacc'],d:'Polling des switchs d\'accès'},
+ {p:'snmp',path:['sup','core1','swsrv'],d:'Polling du switch serveurs'},
+ {p:'snmp',path:['sup','core1','fw1','rb'],d:'Polling du routeur de bordure'},
+ {p:'snmp',path:['sup','core2','fw2'],d:'Polling du pare-feu B'},
+ {p:'snmp',path:['core1','sup'],d:'Traps du switch cœur (UDP 162)'},
+ {p:'netflow',path:['rb','fw1','core1','sup'],d:'Flux du routeur de bordure'},
+ {p:'netflow',path:['core2','sup'],d:'Flux du switch cœur'},
+ {p:'syslog',path:['fw1','core1','sup'],d:'Journaux du pare-feu A'},
+ {p:'syslog',path:['fw2','core2','sup'],d:'Journaux du pare-feu B'},
+ {p:'beats',path:['app','swsrv','core1','sup'],d:'Journaux des serveurs applicatifs'},
+ {p:'beats',path:['web','fw1','core1','sup'],d:'Journaux du serveur DMZ'},
+ {p:'beats',path:['clients','swacc','core2','sup'],d:'Journaux Windows des postes (nxlog)'},
+ {p:'telegraf',path:['app','swsrv','core1','sup'],d:'Métriques des serveurs applicatifs'},
+ {p:'telegraf',path:['web','fw1','core1','sup'],d:'Métriques du serveur DMZ'},
+ {p:'telegraf',path:['clients','swacc','core2','sup'],d:'Métriques des postes'},
+ {p:'rest',path:['sup','core2','ia'],d:'Le moteur IA lit les séries temporelles'},
+ {p:'rest',path:['ia','core2','sup'],d:'Le moteur IA écrit ses scores'},
+ {p:'alert',path:['ia','core2','sup'],d:'Alertes prédictives vers Grafana'},
+ {p:'alert',path:['sup','core1','admin'],d:'Grafana prévient les administrateurs'},
+ {p:'admin',path:['admin','core1','sup'],d:'Consultation de Grafana'},
+ {p:'admin',path:['admin','core1','swacc'],d:'Administration SSH des équipements'},
+ {p:'user',path:['clients','swacc','core1','fw1','rb','internet'],d:'Navigation web des postes'},
+ {p:'user',path:['internet','rb','fw1','web'],d:'Visiteurs du site et courrier entrant'},
+ {p:'user',path:['guest','fw1','rb','internet'],d:'Wi-Fi invités vers Internet'},
+ {p:'user',path:['clients','swacc','core1','swsrv','app'],d:'Postes vers applications métier'}
+];
+// contrôle de cohérence : chaque tronçon d'un flux doit exister comme câble
+const cableKey=(a,b)=>a<b?a+'|'+b:b+'|'+a;
+const cableSet=new Set(CABLES.map(c=>cableKey(c[0],c[1])));
+FLOWS.forEach(f=>{for(let i=0;i<f.path.length-1;i++){if(!cableSet.has(cableKey(f.path[i],f.path[i+1])))console.warn('câble manquant',f.path[i],f.path[i+1])}});
+
+/* ============ SCÈNE ============ */
+const stage=document.getElementById('stage');
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+stage.insertBefore(renderer.domElement,document.getElementById('labels'));
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x0a111f);
+scene.fog=new THREE.Fog(0x0a111f,45,90);
+const camera=new THREE.PerspectiveCamera(42,1,0.1,200);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.dampingFactor=0.08;controls.maxPolarAngle=Math.PI*0.48;controls.minDistance=5;controls.maxDistance=60;
+scene.add(new THREE.AmbientLight(0xa8b8d8,0.75));
+const sun=new THREE.DirectionalLight(0xffffff,0.8);sun.position.set(10,25,12);scene.add(sun);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshBasicMaterial({color:0x0c1527}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-0.08;scene.add(ground);
+const grid=new THREE.GridHelper(80,40,0x1b2b49,0x142039);grid.position.y=-0.06;scene.add(grid);
+
+const VIEWS={
+ all:{p:[0,25,28],t:[-1,0,-1]},
+ edge:{p:[0,11,-1],t:[0,0,-9]},
+ core:{p:[0,9,4],t:[0,0,-3]},
+ sup:{p:[3,10,24],t:[3,0,10]}
+};
+let tween=null;
+function goView(k){const v=VIEWS[k];tween={p:new THREE.Vector3(...v.p),t:new THREE.Vector3(...v.t)}}
+camera.position.set(...VIEWS.all.p);controls.target.set(...VIEWS.all.t);
+controls.addEventListener('start',()=>{tween=null});
+
+const mat=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.55,metalness:.25},o||{}));
+function box(g,w,h,d,c,x,y,z,o){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),o&&o.basic?new THREE.MeshBasicMaterial({color:c}):mat(c,o));m.position.set(x,y,z);g.add(m);return m}
+const heatMats=[];
+function build(n){
+  const g=new THREE.Group();g.position.set(n.x,0,n.z);
+  switch(n.type){
+   case 'cloud':{const m=mat(0xdbe7ff,{transparent:true,opacity:.9,emissive:0x3a4a70});[[0,1,0,1.1],[1.1,.8,.2,.8],[-1.1,.75,-.1,.85],[.4,1.4,-.3,.7]].forEach(a=>{const s=new THREE.Mesh(new THREE.SphereGeometry(a[3],20,14),m);s.position.set(a[0],a[1],a[2]);g.add(s)})}break;
+   case 'router':{const b=new THREE.Mesh(new THREE.CylinderGeometry(1.3,1.3,.5,32),mat(0xe5e7eb));b.position.y=.25;g.add(b);
+     box(g,.1,.6,.1,0xcbd5e1,-.7,.8,0);box(g,.1,.6,.1,0xcbd5e1,.7,.8,0);box(g,2.2,.08,.08,0x38bdf8,0,.52,.9,{emissive:0x38bdf8})}break;
+   case 'fw':{box(g,2,1.2,.8,0x3b2a28,0,.6,0);for(let i=0;i<3;i++)for(let j=0;j<4;j++)box(g,.42,.22,.04,i%2?0xff7a45:0xe5532a,-.7+j*.47+(i%2?.2:0),.25+i*.32,.42,{emissive:0x6a1d0a})}break;
+   case 'core':{const b=box(g,2.8,.55,1.3,0x2c3d63,0,.3,0);const f=box(g,2.7,.2,.05,0x38bdf8,0,.5,.67,{emissive:0x1d5f7d});
+     heatMats.push({id:n.id,m:b.material});
+     for(let i=0;i<10;i++)box(g,.14,.12,.04,0x0a111f,-1.1+i*.245,.3,.67)}break;
+   case 'access':{for(let i=0;i<6;i++){const b=box(g,2.2,.2,1,0x2f6a4f,0,.15+i*.24,0);box(g,2.1,.04,.04,0x4ade80,0,.2+i*.24,.51,{emissive:0x1f7a45})}}break;
+   case 'swsrv':{box(g,2.8,.5,1.2,0x24407a,0,.28,0);box(g,2.7,.12,.05,0x60a5fa,0,.45,.62,{emissive:0x1d3f87});for(let i=0;i<10;i++)box(g,.14,.12,.04,0x0a111f,-1.1+i*.245,.26,.62)}break;
+   case 'server':{box(g,1.6,2.4,1.4,0x1f2b4a,0,1.2,0);for(let i=0;i<6;i++){box(g,1.4,.22,.05,0x2b3a63,0,.35+i*.38,.72);box(g,.08,.08,.06,i%3==0?0xf5c542:0x4ade80,.55,.35+i*.38,.76,{basic:true})}
+     const ac=n.id==='ia'?0xa78bfa:0x38bdf8;box(g,1.62,.07,1.42,ac,0,2.42,0,{emissive:ac,emissiveIntensity:.6})}break;
+   case 'server2':{[-.8,.8].forEach(x=>{box(g,1.3,2.2,1.2,0x1f2b4a,x,1.1,0);for(let i=0;i<5;i++){box(g,1.1,.22,.05,0x2b3a63,x,.35+i*.4,.62);box(g,.07,.07,.06,0x4ade80,x+.4,.35+i*.4,.66,{basic:true})}})}break;
+   case 'clients':{const cols=15,rows=10,sp=.4;const geo=new THREE.BoxGeometry(.28,.22,.24);const im=new THREE.InstancedMesh(geo,mat(0x6ee7a0,{emissive:0x14532d}),cols*rows);const d=new THREE.Object3D();let k=0;
+     for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){d.position.set((c-(cols-1)/2)*sp,.12,(r-(rows-1)/2)*sp);d.updateMatrix();im.setMatrixAt(k++,d.matrix)}g.add(im)}break;
+   case 'ap':{for(let i=0;i<8;i++){const x=(i%4-1.5)*1.1,z=(Math.floor(i/4)-.5)*1.3;const c=new THREE.Mesh(new THREE.CylinderGeometry(.3,.38,.2,20),mat(0xfbcfe8,{emissive:0x7a2a55}));c.position.set(x,.1,z);g.add(c);
+     const r=new THREE.Mesh(new THREE.TorusGeometry(.5,.02,8,28),new THREE.MeshBasicMaterial({color:0xf472b6,transparent:true,opacity:.6}));r.rotation.x=Math.PI/2;r.position.set(x,.35,z);g.add(r)}}break;
+   case 'admin':{[-.8,.8].forEach(x=>{box(g,1.1,.08,.8,0x9ca3af,x,.06,.3);const s=box(g,1.1,.7,.06,0x111827,x,.45,-.1);s.rotation.x=-.2;box(g,.95,.55,.02,0x7f1d1d,x,.47,-.06,{emissive:0xf87171,emissiveIntensity:.5}).rotation.x=-.2})}break;
+  }
+  g.traverse(o=>{o.userData.nodeId=n.id});
+  scene.add(g);return g;
+}
+const groups={};NODES.forEach(n=>{groups[n.id]=build(n)});
+
+// zones
+const zoneMeshes=[];const zoneGroup=new THREE.Group();scene.add(zoneGroup);
+ZONES.forEach(z=>{
+  const m=new THREE.Mesh(new THREE.BoxGeometry(z.w,.1,z.d),new THREE.MeshBasicMaterial({color:z.c,transparent:true,opacity:.14}));
+  m.position.set(z.x,-.02,z.z);m.userData.zoneId=z.id;zoneGroup.add(m);zoneMeshes.push(m);
+  const e=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(z.w,.1,z.d)),new THREE.LineBasicMaterial({color:z.c,transparent:true,opacity:.8}));
+  e.position.copy(m.position);zoneGroup.add(e);
+});
+
+// câbles
+const cableGroup=new THREE.Group();scene.add(cableGroup);
+const Y0=.5;
+CABLES.forEach(c=>{const a=N[c[0]],b=N[c[1]];
+  const geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x,Y0,a.z),new THREE.Vector3(b.x,Y0,b.z)]);
+  cableGroup.add(new THREE.Line(geo,new THREE.LineBasicMaterial({color:0x35507f,transparent:true,opacity:.9})));
+});
+
+// artefacts
+const artGroup=new THREE.Group();scene.add(artGroup);
+function chip(text,env){
+  const c=document.createElement('canvas');c.width=512;c.height=88;const g=c.getContext('2d');
+  g.fillStyle=env?'#2563eb':'#f5c542';const r=18;g.beginPath();g.moveTo(r,4);g.arcTo(508,4,508,84,r);g.arcTo(508,84,4,84,r);g.arcTo(4,84,4,4,r);g.arcTo(4,4,508,4,r);g.fill();
+  g.fillStyle=env?'#ffffff':'#1a1405';g.font='600 38px monospace';g.textAlign='center';g.textBaseline='middle';
+  let t=text;while(g.measureText(t).width>470&&t.length>4)t=t.slice(0,-2);if(t!==text)t+='…';
+  g.fillText(t,256,46);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),depthTest:false,transparent:true}));
+  s.scale.set(2.5,.43,1);s.renderOrder=5;return s;
+}
+NODES.forEach(n=>{
+  const items=(n.env?[{t:n.env,env:true}]:[]).concat((n.art||[]).map(t=>({t})));
+  const perCol=3;
+  items.forEach((it,i)=>{
+    const col=Math.floor(i/perCol),row=i%perCol;
+    const ncol=Math.ceil(items.length/perCol);
+    const s=chip(it.t,it.env);
+    s.position.set(n.x+(col-(ncol-1)/2)*2.7,n.h+.75+row*.5,n.z);
+    artGroup.add(s);
+  });
+});
+
+// sélection
+const ring=new THREE.Mesh(new THREE.RingGeometry(1.7,1.9,48),new THREE.MeshBasicMaterial({color:0x38bdf8,side:THREE.DoubleSide,transparent:true,opacity:.9}));
+ring.rotation.x=-Math.PI/2;ring.position.y=.02;ring.visible=false;scene.add(ring);
+const glow=new THREE.PointLight(0xff3b30,0,9);glow.position.set(N.core1.x,2,N.core1.z);scene.add(glow);
+
+/* ============ ÉTIQUETTES HTML ============ */
+const labelsEl=document.getElementById('labels');
+const nodeLabels={},zoneLabels=[];
+NODES.forEach(n=>{const d=document.createElement('div');d.className='lbl';d.textContent=n.name;labelsEl.appendChild(d);nodeLabels[n.id]=d});
+ZONES.forEach(z=>{const d=document.createElement('div');d.className='lbl zone';d.style.color=hex(z.c);d.textContent=z.name;labelsEl.appendChild(d);zoneLabels.push({z,d})});
+const tmp=new THREE.Vector3();
+function place(el,x,y,z,w,h){tmp.set(x,y,z).project(camera);const vis=tmp.z<1&&tmp.z>-1;el.style.display=vis?'':'none';if(vis)el.style.transform='translate('+((tmp.x*.5+.5)*w)+'px,'+((-tmp.y*.5+.5)*h)+'px) translate(-50%,-100%)'}
+function placeCenter(el,x,y,z,w,h){tmp.set(x,y,z).project(camera);const vis=tmp.z<1&&tmp.z>-1;el.style.display=vis?'':'none';if(vis)el.style.transform='translate('+((tmp.x*.5+.5)*w)+'px,'+((-tmp.y*.5+.5)*h)+'px) translate(-50%,-50%)'}
+
+/* ============ PAQUETS ============ */
+const packets=[];const MAXP=420;
+const pGeo=new THREE.SphereGeometry(.15,10,8);
+const pMats={};Object.keys(PROTO).forEach(k=>pMats[k]=new THREE.MeshBasicMaterial({color:PROTO[k].c}));
+const on={};Object.keys(PROTO).forEach(k=>on[k]=true);
+let focusId=null,paused=false;
+FLOWS.forEach((f,i)=>{f.pts=f.path.map(id=>new THREE.Vector3(N[id].x,Y0+.08+(i%5)*.07,N[id].z));f.nt=Math.random()*2});
+function spawn(f){
+  if(packets.length>=MAXP)return;
+  const m=new THREE.Mesh(pGeo,pMats[f.p]);m.position.copy(f.pts[0]);scene.add(m);
+  packets.push({m,f,seg:0,u:0,burst:false});
+}
+function burst(filter,count){
+  FLOWS.filter(filter).forEach(f=>{for(let k=0;k<count;k++)setTimeout(()=>spawn(f),k*220)});
+}
+let simSpeed=1;
+function updatePackets(dt,now){
+  FLOWS.forEach(f=>{
+    if(now<f.nt)return;
+    f.nt=now+PROTO[f.p].r*(.7+Math.random()*.6);
+    if(!on[f.p])return;
+    if(focusId&&!f.path.includes(focusId)&&Math.random()>.12)return;
+    spawn(f);
+  });
+  const sp=6*dt;
+  for(let i=packets.length-1;i>=0;i--){
+    const p=packets[i],pts=p.f.pts;let rem=sp;
+    while(rem>0&&p.seg<pts.length-1){
+      const a=pts[p.seg],b=pts[p.seg+1],len=a.distanceTo(b);
+      const left=len*(1-p.u);
+      if(rem>=left){rem-=left;p.seg++;p.u=0}else{p.u+=rem/len;rem=0}
+    }
+    if(p.seg>=pts.length-1){scene.remove(p.m);packets.splice(i,1);continue}
+    p.m.position.lerpVectors(pts[p.seg],pts[p.seg+1],p.u);
+    p.m.visible=on[p.f.p];
+  }
+}
+
+/* ============ PANNEAU D'INFORMATION ============ */
+const $=id=>document.getElementById(id);
+const flowsOf=id=>FLOWS.filter(f=>f.path.includes(id));
+function flowRows(list){return list.map(f=>'<div class="flowrow"><span class="dot" style="background:'+hex(PROTO[f.p].c)+'"></span><div>'+PROTO[f.p].n+' <span class="note">'+PROTO[f.p].port+'</span><small>'+f.d+'</small></div></div>').join('')}
+function overview(){
+  $('p-info').innerHTML='<h2>Comment l\'infrastructure fonctionne</h2>'+
+  '<p>Le réseau de l\'entreprise est découpé en VLAN derrière un routeur et deux pare-feu. Un serveur de supervision et un serveur IA observent tout le reste. Cliquez sur un équipement pour voir son rôle, ses agents et les flux qui le traversent.</p>'+
+  '<h3>Le circuit d\'une mesure</h3><ol class="steps">'+
+  '<li><b>Les agents</b> (jaune) tournent sur chaque équipement et exposent mesures et journaux.</li>'+
+  '<li><b>Les collecteurs</b> du serveur de supervision les reçoivent par SNMPv3, Syslog, Beats ou Telegraf.</li>'+
+  '<li><b>Les bases</b> InfluxDB (séries) et Elasticsearch (journaux) les stockent.</li>'+
+  '<li><b>L\'IA</b> relit les séries toutes les 5 minutes, note chaque équipement de 0 à 1 et prévoit les 24 h suivantes.</li>'+
+  '<li><b>Grafana</b> affiche l\'état et prévient les administrateurs par e-mail ou webhook.</li></ol>'+
+  '<h3>Zones</h3>'+ZONES.map(z=>'<p><span class="dot" style="background:'+hex(z.c)+'"></span><b>'+z.name+'</b> <span class="note">'+z.sub+'</span></p>').join('')+
+  '<h3>Sécurité</h3><p>Le pare-feu refuse tout flux non listé. Les liens sont chiffrés (TLS, SNMPv3, SSH), les ports d\'accès sont en 802.1X et Grafana exige une double authentification. Seule exception, NetFlow circule en clair mais reste dans les VLAN d\'administration et de supervision.</p>'+
+  '<p class="note">Limite identifiée dans le rapport : le serveur de supervision est un point unique de défaillance.</p>';
+}
+function showNode(id){
+  const n=N[id];
+  const arts=(n.env?'<span class="chip env">'+n.env+'</span>':'')+(n.art||[]).map(a=>'<span class="chip">'+a+'</span>').join('');
+  $('p-info').innerHTML='<p><span class="tag">'+n.tag+'</span>'+(n.vlan?'<span class="tag">'+n.vlan+'</span>':'')+'</p><h2>'+n.name+'</h2><p>'+n.desc+'</p>'+
+   (n.facts.length?'<h3>Fiche</h3><dl class="kv">'+n.facts.map(f=>'<dt>'+f[0]+'</dt><dd>'+f[1]+'</dd>').join('')+'</dl>':'')+
+   (arts?'<h3>Déployé dessus</h3><p>'+arts+'</p>':'')+
+   '<h3>Flux qui passent ici</h3>'+flowRows(flowsOf(id))+
+   '<p><button id="backov">← Vue générale</button></p>';
+  $('backov').onclick=()=>select(null);
+}
+function showZone(id){
+  const z=ZONES.find(a=>a.id===id);
+  const inside=NODES.filter(n=>Math.abs(n.x-z.x)<=z.w/2&&Math.abs(n.z-z.z)<=z.d/2);
+  $('p-info').innerHTML='<p><span class="tag">Zone</span></p><h2>'+z.name+'</h2><p class="note">'+z.sub+'</p><p>'+z.t+'</p><h3>Équipements</h3><p>'+inside.map(n=>'<span class="chip env" style="cursor:pointer" data-n="'+n.id+'">'+n.name+'</span>').join('')+'</p><p><button id="backov">← Vue générale</button></p>';
+  $('backov').onclick=()=>select(null);
+  $('p-info').querySelectorAll('[data-n]').forEach(e=>e.onclick=()=>select(e.dataset.n));
+}
+function select(id,zone){
+  focusId=id||null;
+  Object.keys(nodeLabels).forEach(k=>nodeLabels[k].classList.toggle('sel',k===id));
+  if(id){ring.visible=true;ring.position.set(N[id].x,.02,N[id].z);showNode(id)}
+  else{ring.visible=false;zone?showZone(zone):overview()}
+  tab('p-info');
+}
+function tab(pid){
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.pane===pid?'true':'false'));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===pid));
+  if(pid==='p-sim')drawChart();
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.pane));
+
+// onglet Flux
+(function(){
+  let h='<h2>Les flux, protocole par protocole</h2><p class="note">Chaque point lumineux sur un câble est un paquet. Désactivez un protocole pour isoler les autres.</p><div style="margin-top:8px">';
+  Object.keys(PROTO).forEach(k=>{const p=PROTO[k];
+    h+='<div class="proto"><span class="dot" style="background:'+hex(p.c)+';margin:0"></span><div><b>'+p.n+'</b> <span class="note">'+p.port+'</span><small>'+p.d+'</small></div><button class="sw" data-p="'+k+'" aria-pressed="true" aria-label="Afficher '+p.n+'"></button></div>'});
+  h+='</div>';$('p-flux').innerHTML=h;
+  $('p-flux').querySelectorAll('.sw').forEach(b=>b.onclick=()=>{const k=b.dataset.p;on[k]=!on[k];b.setAttribute('aria-pressed',on[k]?'true':'false')});
+})();
+
+/* ============ INTERACTION ============ */
+const ray=new THREE.Raycaster();const mouse=new THREE.Vector2();let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>{down=[e.clientX,e.clientY]});
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>5)return;
+  const r=renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
+  ray.setFromCamera(mouse,camera);
+  const hits=ray.intersectObjects(scene.children.filter(o=>o!==ground&&o!==grid&&o!==ring&&o.type!=='Sprite'&&o!==artGroup&&o!==cableGroup&&o!==zoneGroup),true).filter(h=>h.object.userData.nodeId);
+  if(hits.length){select(hits[0].object.userData.nodeId);return}
+  const zh=ray.intersectObjects(zoneMeshes,false);
+  if(zh.length){select(null,zh[0].object.userData.zoneId);return}
+  select(null);
+});
+document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>goView(b.dataset.view));
+function toggle(id,fn){const b=$(id);b.onclick=()=>{const v=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',v?'true':'false');fn(v)}}
+toggle('t-zones',v=>{zoneGroup.visible=v;zoneLabels.forEach(l=>l.d.classList.toggle('off',!v))});
+toggle('t-art',v=>{artGroup.visible=v});
+toggle('t-lbl',v=>{labelsEl.style.visibility=v?'visible':'hidden'});
+toggle('t-pause',v=>{paused=v});
+
+/* ============ SIMULATION : surchauffe du switch cœur ============ */
+const SIM={on:false,t:0,done:false,ev:{},hist:[],lastCycle:-5};
+const fmt=t=>{const m=Math.round(t)+0;const H=8+Math.floor(m/60),M=m%60;return String(H).padStart(2,'0')+':'+String(M).padStart(2,'0')};
+const nf=(x,d)=>x.toFixed(d).replace('.',',');
+const SLOPE=30/41;
+function tempAt(t){
+  if(t<20)return 37+Math.sin(t*1.7)*.3*(1-t/44);
+  if(t<44){const u=(t-20)/24;return 37+8*u*u*(3-2*u)+Math.sin(t*1.7)*.3*(44-t)/44}
+  const up=45+SLOPE*(Math.min(t,58)-44);
+  return t<=58?up:Math.max(41,up-1.4*(t-58));
+}
+function scoreAt(t){
+  if(t<44)return .12+.35*(t/44);
+  if(t<50)return .62+(t-44)/6*.23;
+  if(t<58)return .85+(t-50)/8*.07;
+  return Math.max(.2,.92-.07*(t-58));
+}
+function banner(kind,txt){const b=$('alertbanner');b.className=kind||'';b.textContent=txt||''}
+function logEv(cls,time,txt){const li=document.createElement('li');li.className=cls;li.innerHTML='<b>'+time+'</b>'+txt;$('log').prepend(li)}
+function simReset(){
+  SIM.on=false;SIM.t=0;SIM.done=false;SIM.ev={};SIM.lastCycle=-5;
+  banner('','');heatMats.forEach(h=>h.m.emissive.setRGB(0,0,0));glow.intensity=0;
+  $('log').innerHTML='';updateSimUI(0);
+}
+function simStart(){
+  simReset();SIM.on=true;$('simbtn').textContent='Arrêter';
+  goView('core');select('core1');tab('p-sim');
+  logEv('ok','08:00','Fonctionnement normal. L\'IA analyse les mesures toutes les 5 minutes.');
+}
+function simStop(){SIM.on=false;$('simbtn').textContent=SIM.done?'Rejouer':'Lancer la simulation'}
+$('simbtn').onclick=()=>{if(SIM.on){simStop();simReset();$('simbtn').textContent='Lancer la simulation'}else simStart()};
+function updateSimUI(t){
+  const T=tempAt(t),S=scoreAt(t);
+  $('s-clock').textContent=fmt(t);$('s-temp').textContent=nf(T,1)+' °C';$('s-score').textContent=nf(S,2);
+  const bar=$('s-bar');bar.style.width=Math.min(100,S*100)+'%';bar.style.background=S>=.8?'var(--crit)':S>=.6?'var(--warn)':'var(--ok)';
+  const heat=Math.max(0,Math.min(1,(T-37)/(75-37)));
+  heatMats.forEach(h=>h.m.emissive.setRGB(heat*.9,heat*.08,0));
+  glow.intensity=heat>.15?(heat*2.2)*(0.8+.2*Math.sin(performance.now()/160)):0;
+  drawChart(t);
+}
+function stepSim(dt){
+  if(!SIM.on)return;
+  SIM.t=Math.min(90,SIM.t+dt*5);
+  const t=SIM.t;
+  while(SIM.lastCycle+5<=t){SIM.lastCycle+=5;
+    burst(f=>f.p==='rest',1);}
+  if(t>=44&&!SIM.ev.a){SIM.ev.a=1;banner('warn','08:44 · Anomalie détectée : switch cœur à 45,0 °C');
+    logEv('warn','08:44','Anomalie détectée sur le switch cœur : 45,0 °C, soit 4 σ au-dessus de la normale. Score 0,62, avertissement envoyé par e-mail.');
+    burst(f=>f.p==='alert',3)}
+  if(t>=50&&!SIM.ev.b){SIM.ev.b=1;banner('crit','08:50 · Panne annoncée dans environ 35 min (limite 75 °C vers 09:25)');
+    logEv('crit','08:50','Le modèle de prévision annonce la panne dans environ 35 minutes. Score au-dessus de 0,8, notification immédiate aux administrateurs.');
+    burst(f=>f.p==='alert',4);burst(f=>f.p==='rest',2)}
+  if(t>=58&&!SIM.ev.c){SIM.ev.c=1;banner('warn','08:58 · Intervention (illustrative) : l\'administrateur agit par SSH');
+    logEv('ok','08:58','Intervention illustrative : un administrateur se connecte en SSH (port 22) au switch cœur et corrige le refroidissement. La température redescend.');
+    burst(f=>f.p==='admin'&&f.path.includes('swacc'),5)}
+  if(t>=85&&!SIM.ev.d){SIM.ev.d=1;
+    logEv('ok','09:25','Sans action, la limite de 75 °C aurait été atteinte maintenant. L\'alerte est partie 41 minutes avant.')}
+  if(t>=90){SIM.done=true;simStop();banner('','')}
+  updateSimUI(t);
+}
+const chart=$('chart');
+function drawChart(tcur){
+  if(!$('p-sim').classList.contains('on'))return;
+  if(tcur===undefined)tcur=SIM.t;
+  const W=chart.clientWidth||320,H=190,dpr=Math.min(window.devicePixelRatio||1,2);
+  if(chart.width!==Math.round(W*dpr)){chart.width=Math.round(W*dpr);chart.height=Math.round(H*dpr)}
+  const g=chart.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  const L=34,R=10,T=12,B=24,pw=W-L-R,ph=H-T-B;
+  const X=t=>L+t/90*pw,Y=v=>T+(80-v)/50*ph;
+  g.font='10px JetBrains Mono, monospace';g.fillStyle='#8fa1c0';g.strokeStyle='#233453';g.lineWidth=1;
+  [30,40,50,60,70,80].forEach(v=>{g.beginPath();g.moveTo(L,Y(v));g.lineTo(W-R,Y(v));g.stroke();g.textAlign='right';g.fillText(v,L-5,Y(v)+3)});
+  [[0,'08:00'],[30,'08:30'],[60,'09:00'],[90,'09:30']].forEach(a=>{g.textAlign='center';g.fillText(a[1],X(a[0]),H-8)});
+  g.strokeStyle='#f87171';g.setLineDash([5,4]);g.beginPath();g.moveTo(L,Y(75));g.lineTo(W-R,Y(75));g.stroke();g.setLineDash([]);
+  g.fillStyle='#f87171';g.textAlign='left';g.fillText('limite 75 °C',L+4,Y(75)-4);
+  if(tcur>=44){g.strokeStyle='#fb923c';g.beginPath();g.moveTo(X(44),T);g.lineTo(X(44),T+ph);g.stroke();g.fillStyle='#fb923c';g.textAlign='right';g.fillText('08:44',X(44)-3,T+10)}
+  if(tcur>=50){g.strokeStyle='#f87171';g.beginPath();g.moveTo(X(50),T);g.lineTo(X(50),T+ph);g.stroke();g.fillStyle='#f87171';g.textAlign='left';g.fillText('08:50',X(50)+3,T+10)}
+  if(tcur>=58){g.strokeStyle='#8fa1c0';g.setLineDash([3,4]);g.beginPath();g.moveTo(X(58),Y(tempAt(57.99)));g.lineTo(X(Math.min(85,Math.max(tcur,58))),Y(45+SLOPE*(Math.min(85,Math.max(tcur,58))-44)));g.stroke();g.setLineDash([]);
+    if(tcur>=70){g.fillStyle='#8fa1c0';g.textAlign='left';g.fillText('sans action',X(66),Y(64)-6)}}
+  g.strokeStyle='#38bdf8';g.lineWidth=2;g.beginPath();
+  for(let t=0;t<=tcur;t+=.5){const x=X(t),y=Y(tempAt(t));t===0?g.moveTo(x,y):g.lineTo(x,y)}g.stroke();g.lineWidth=1;
+  if(tcur>0){g.fillStyle='#38bdf8';g.beginPath();g.arc(X(tcur),Y(tempAt(tcur)),4,0,7);g.fill()}
+}
+
+/* ============ BOUCLE ============ */
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();drawChart()}
+new ResizeObserver(resize).observe(stage);resize();
+let last=performance.now(),clock=0;
+function frame(now){
+  requestAnimationFrame(frame);
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(!paused){clock+=dt;updatePackets(dt,clock);stepSim(dt)}
+  if(tween){camera.position.lerp(tween.p,.07);controls.target.lerp(tween.t,.07);if(camera.position.distanceTo(tween.p)<.05)tween=null}
+  if(ring.visible){ring.rotation.z+=dt;const s=1+.06*Math.sin(now/260);ring.scale.set(s,s,1)}
+  controls.update();
+  const w=stage.clientWidth,h=stage.clientHeight;
+  NODES.forEach(n=>place(nodeLabels[n.id],n.x,n.h+.3+((n.art&&n.art.length||n.env)&&artGroup.visible?0:0),n.z,w,h));
+  zoneLabels.forEach(l=>placeCenter(l.d,l.z.x,.05,l.z.z+l.z.d/2-.4,w,h));
+  renderer.render(scene,camera);
+}
+overview();
+requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
